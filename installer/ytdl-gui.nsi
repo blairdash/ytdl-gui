@@ -2,7 +2,7 @@
 ; Downloads yt-dlp, Deno and ffmpeg from their official GitHub releases at install time (nothing is bundled).
 Unicode true
 !define APP "ytdl-gui"
-!define VERSION "1.0.0"
+!define VERSION "1.0.1"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
 !include "MUI2.nsh"
 !include "LogicLib.nsh"

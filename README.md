@@ -9,7 +9,7 @@ A tiny native Windows GUI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). One sm
 
 ## Install (recommended)
 
-Download `ytdl-gui-setup-1.0.0.exe` and run it. It installs just for you (no admin) and downloads the latest **yt-dlp**, **Deno** and **ffmpeg** from their official GitHub releases during setup, so everything works right away. Untick Deno or ffmpeg on the components page if you already have them. Windows 10 1803 or newer is needed (the installer uses the built-in `curl` and `tar`). Uninstall from Windows Settings > Apps.
+Download `ytdl-gui-setup-1.0.1.exe` and run it. It installs just for you (no admin) and downloads the latest **yt-dlp**, **Deno** and **ffmpeg** from their official GitHub releases during setup, so everything works right away. Untick Deno or ffmpeg on the components page if you already have them. Windows 10 1803 or newer is needed (the installer uses the built-in `curl` and `tar`). Uninstall from Windows Settings > Apps.
 
 Update yt-dlp any time by running the installer again.
 
@@ -37,7 +37,7 @@ The program is `build\Release\ytdl-gui.exe`. To build the installer afterwards:
 "C:\Program Files (x86)\NSIS\makensis.exe" installer\ytdl-gui.nsi
 ```
 
-The result is `dist\ytdl-gui-setup-1.0.0.exe`.
+The result is `dist\ytdl-gui-setup-1.0.1.exe`.
 
 ## Responsible use
 
