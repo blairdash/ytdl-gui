@@ -2,9 +2,11 @@
 ; Downloads yt-dlp, Deno and ffmpeg from their official GitHub releases at install time (nothing is bundled).
 Unicode true
 !define APP "ytdl-gui"
-!define VERSION "1.0.1"
+!define VERSION "1.1.0"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
 !include "MUI2.nsh"
+!define MUI_ICON "..\res\ytdl-gui.ico"
+!define MUI_UNICON "..\res\ytdl-gui.ico"
 !include "LogicLib.nsh"
 
 Name "${APP} ${VERSION}"
@@ -64,6 +66,9 @@ Section "yt-dlp (downloaded)" SecYtdlp
 SectionEnd
 
 Section "Deno - JavaScript runtime YouTube needs (downloaded)" SecDeno
+  IfFileExists "$INSTDIR\deno.exe" 0 +3
+    DetailPrint "Deno already installed - keeping it."
+    Return
   SetOutPath "$INSTDIR"
   !insertmacro Download "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip" "$TEMP\ytdl-deno.zip" "Deno"
   IfFileExists "$TEMP\ytdl-deno.zip" 0 +3
@@ -72,6 +77,9 @@ Section "Deno - JavaScript runtime YouTube needs (downloaded)" SecDeno
 SectionEnd
 
 Section "ffmpeg - merges video+audio and makes MP3 (downloaded)" SecFfmpeg
+  IfFileExists "$INSTDIR\ffmpeg.exe" 0 +3
+    DetailPrint "ffmpeg already installed - keeping it."
+    Return
   SetOutPath "$INSTDIR"
   !insertmacro Download "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip" "$TEMP\ytdl-ffmpeg.zip" "ffmpeg"
   IfFileExists "$TEMP\ytdl-ffmpeg.zip" 0 +4

@@ -1,0 +1,29 @@
+#include <windows.h>
+#include "../src/version.h"
+
+1 ICON "ytdl-gui.ico"
+
+1 VERSIONINFO
+FILEVERSION APP_VERSION_RC
+PRODUCTVERSION APP_VERSION_RC
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "blairdash"
+      VALUE "FileDescription", "ytdl-gui"
+      VALUE "FileVersion", APP_VERSION
+      VALUE "InternalName", "ytdl-gui"
+      VALUE "OriginalFilename", "ytdl-gui.exe"
+      VALUE "ProductName", "ytdl-gui"
+      VALUE "ProductVersion", APP_VERSION
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 0x04B0
+  END
+END
