@@ -14,7 +14,7 @@ enum { ID_URL = 101, ID_PASTE, ID_DIR, ID_BROWSE, ID_MODE, ID_QUAL, ID_GO, ID_CA
 enum { WM_LOGLINE = WM_APP + 1, WM_PROGRESS, WM_DONE };
 
 static HWND hUrl, hDir, hMode, hQual, hGo, hCancel, hBar, hLog, hStatus, hMain;
-static HANDLE gProc = nullptr; static volatile bool gCancel = false;
+static HANDLE gProc = nullptr; static HANDLE gJob = nullptr; static volatile bool gCancel = false;
 
 static std::wstring W(const std::string& s) {
     if (s.empty()) return L"";
@@ -60,9 +60,11 @@ static DWORD WINAPI Worker(LPVOID p) {
     STARTUPINFOW si{}; si.cb = sizeof si; si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
     si.hStdOutput = wr; si.hStdError = wr; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
     PROCESS_INFORMATION pi{};
+    HANDLE hJob = CreateJobObjectW(nullptr, nullptr);   // lets Cancel kill yt-dlp AND the child processes it starts (ffmpeg, PyInstaller child)
+    if (hJob) { JOBOBJECT_EXTENDED_LIMIT_INFORMATION li{}; li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE; SetInformationJobObject(hJob, JobObjectExtendedLimitInformation, &li, sizeof li); }
     int code = -1;
-    if (CreateProcessW(nullptr, job->cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        gProc = pi.hProcess; CloseHandle(wr); wr = nullptr;
+    if (CreateProcessW(nullptr, job->cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr, nullptr, &si, &pi)) {
+        gProc = pi.hProcess; if (hJob) { AssignProcessToJobObject(hJob, pi.hProcess); gJob = hJob; } ResumeThread(pi.hThread); CloseHandle(wr); wr = nullptr;
         std::string buf; char tmp[4096]; DWORD got;
         while (ReadFile(rd, tmp, sizeof tmp, &got, nullptr) && got) {
             buf.append(tmp, got); size_t pos;
@@ -73,25 +75,30 @@ static DWORD WINAPI Worker(LPVOID p) {
                 if (line.rfind("[download]", 0) == 0 && pc != std::string::npos && pc > 0) {
                     size_t s = pc; while (s > 0 && (isdigit((unsigned char)line[s - 1]) || line[s - 1] == '.')) s--;
                     PostMessageW(hMain, WM_PROGRESS, (WPARAM)(atof(line.substr(s, pc - s).c_str()) * 10), 0);
-                    if (line.find(" ETA ") == std::string::npos && line.find("100%") == std::string::npos) continue;
+                    if (line.find("100%") == std::string::npos) continue;
                 }
                 PostMessageW(hMain, WM_LOGLINE, 0, (LPARAM)new std::wstring(W(line)));
             }
         }
+        if (!buf.empty()) PostMessageW(hMain, WM_LOGLINE, 0, (LPARAM)new std::wstring(W(buf)));   // last line without a newline
         WaitForSingleObject(pi.hProcess, INFINITE); DWORD ec = 1; GetExitCodeProcess(pi.hProcess, &ec); code = (int)ec;
-        gProc = nullptr; CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+        gProc = nullptr; gJob = nullptr; CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
     } else PostMessageW(hMain, WM_LOGLINE, 0, (LPARAM)new std::wstring(L"Could not start yt-dlp."));
-    if (wr) CloseHandle(wr); CloseHandle(rd);
+    if (wr) CloseHandle(wr); CloseHandle(rd); if (hJob) CloseHandle(hJob);
     PostMessageW(hMain, WM_DONE, gCancel ? -2 : code, 0);
     delete job; return 0;
 }
 
 static void StartDownload() {
     std::wstring url = Text(hUrl), dir = Text(hDir);
+    auto trim = [](std::wstring& s) { while (!s.empty() && iswspace(s.back())) s.pop_back(); size_t i = 0; while (i < s.size() && iswspace(s[i])) i++; s.erase(0, i); };
+    trim(url); trim(dir);
+    if (dir.empty()) { MessageBoxW(hMain, L"Choose a folder to save to.", L"ytdl-gui", MB_ICONINFORMATION); return; }
     if (!IsYouTube(url)) { MessageBoxW(hMain, L"Enter a YouTube link (https://youtube.com/... or https://youtu.be/...).", L"ytdl-gui", MB_ICONINFORMATION); return; }
     fs::path y = FindYtDlp();
     if (y.empty()) { MessageBoxW(hMain, L"yt-dlp.exe was not found.\nPut it next to ytdl-gui.exe or on your PATH.\nGet it from github.com/yt-dlp/yt-dlp/releases", L"ytdl-gui", MB_ICONWARNING); return; }
     std::error_code ec; fs::create_directories(dir, ec);
+    if (ec) { MessageBoxW(hMain, L"Could not create the save folder.", L"ytdl-gui", MB_ICONWARNING); return; }
     bool audio = SendMessageW(hMode, CB_GETCURSEL, 0, 0) == 1; int q = (int)SendMessageW(hQual, CB_GETCURSEL, 0, 0);
     static const int heights[] = {0, 2160, 1440, 1080, 720, 480, 360};
     std::wstring cmd = Quote(y.wstring()) + L" --no-playlist --newline --encoding utf-8 -P " + Quote(dir) + L" -o " + Quote(L"%(title).150B [%(id)s].%(ext)s");
@@ -150,14 +157,14 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         hCancel = Mk(L"BUTTON", L"Cancel", WS_TABSTOP, 120, 116, 80, 30, ID_CANCEL); EnableWindow(hCancel, FALSE);
         hBar = Mk(PROGRESS_CLASSW, L"", PBS_SMOOTH, 12, 156, 568, 18, ID_BAR); SendMessageW(hBar, PBM_SETRANGE32, 0, 1000);
         hStatus = Mk(L"STATIC", FindYtDlp().empty() ? L"yt-dlp.exe not found - put it next to this app." : L"Ready.", 0, 12, 180, 568, 18, ID_STATUS);
-        hLog = Mk(L"EDIT", L"", WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 12, 204, 568, 190, ID_LOG, WS_EX_CLIENTEDGE);
+        hLog = Mk(L"EDIT", L"", WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 12, 204, 568, 190, ID_LOG, WS_EX_CLIENTEDGE); SendMessageW(hLog, EM_LIMITTEXT, 4000000, 0);
         return 0; }
     case WM_COMMAND:
         switch (LOWORD(w)) {
         case ID_GO: StartDownload(); break;
         case ID_PASTE: Paste(); break;
         case ID_BROWSE: Browse(); break;
-        case ID_CANCEL: gCancel = true; if (gProc) TerminateProcess(gProc, 1); break;
+        case ID_CANCEL: gCancel = true; if (gJob) TerminateJobObject(gJob, 1); else if (gProc) TerminateProcess(gProc, 1); break;
         }
         return 0;
     case WM_LOGLINE: { std::wstring* s = (std::wstring*)l; AppendLog(*s); delete s; return 0; }
@@ -168,7 +175,7 @@ static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         else if ((int)w == -2) SetWindowTextW(hStatus, L"Cancelled.");
         else SetWindowTextW(hStatus, L"Failed - see the log below.");
         return 0;
-    case WM_DESTROY: if (gProc) TerminateProcess(gProc, 1); PostQuitMessage(0); return 0;
+    case WM_DESTROY: if (gJob) TerminateJobObject(gJob, 1); else if (gProc) TerminateProcess(gProc, 1); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(h, m, w, l);
 }

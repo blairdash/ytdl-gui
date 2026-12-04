@@ -33,7 +33,8 @@ cmake --build build --config Release
 
 The program is `build\Release\ytdl-gui.exe`. To build the installer afterwards:
 
-```n"C:\Program Files (x86)\NSIS\makensis.exe" installer\ytdl-gui.nsi
+```
+"C:\Program Files (x86)\NSIS\makensis.exe" installer\ytdl-gui.nsi
 ```
 
 The result is `dist\ytdl-gui-setup-1.0.0.exe`.
